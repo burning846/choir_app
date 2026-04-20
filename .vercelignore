@@ -1,0 +1,8 @@
+.env.local
+.agents
+.coco
+.trae
+agent.md
+dist
+log
+node_modules
