@@ -1,3 +1,4 @@
+import { destination, destinationKey } from '@/auth/callback'
 import { usePiecesStore } from '@/store/piecesStore'
 import { useRecordingsStore } from '@/store/recordingsStore'
 import type { Session, User } from '@supabase/supabase-js'
@@ -136,9 +137,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase) throw new Error('Supabase auth is not configured')
 
         const redirectUrl = new URL('/auth/callback', window.location.origin)
-        if (nextPath && nextPath !== '/') {
-          redirectUrl.searchParams.set('next', nextPath)
-        }
 
         const { error } = await supabase.auth.signInWithOtp({
           email: normalizeEmail(email),
@@ -151,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) {
           throw new Error(error.message)
         }
+        localStorage.setItem(destinationKey, destination(nextPath))
       },
       signOut: async () => {
         if (!supabase) return

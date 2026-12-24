@@ -1,3 +1,4 @@
+import { destination } from '@/auth/callback'
 import { useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Mail, Shield } from 'lucide-react'
@@ -9,7 +10,7 @@ export default function Login() {
   const location = useLocation()
   const nextPath = useMemo(() => {
     const query = new URLSearchParams(location.search)
-    return query.get('next') || '/'
+    return destination(query.get('next'))
   }, [location.search])
 
   const [email, setEmail] = useState('')
@@ -63,7 +64,7 @@ export default function Login() {
                 setMessage('')
                 try {
                   await auth.signInWithMagicLink(email, nextPath)
-                  setMessage('登录链接已发送，请前往邮箱完成登录。')
+                  setMessage('登录链接已发送。请用当前浏览器打开最新邮件中的链接，每个链接仅可使用一次。')
                 } catch (error) {
                   setMessage(error instanceof Error ? error.message : '发送登录链接失败')
                 } finally {
