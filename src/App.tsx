@@ -1,3 +1,4 @@
+import Password from '@/pages/Password'
 import CloudSync from '@/components/CloudSync'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from '@/auth/AuthProvider'
@@ -19,6 +20,7 @@ export default function App() {
           <CloudSync />
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/password" element={<ProtectedRoute><Password /></ProtectedRoute>} />
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route
               path="/"

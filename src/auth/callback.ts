@@ -1,7 +1,7 @@
 export const destinationKey = 'choir.login.destination'
 
 export function destination(value: string | null) {
-  return value && /^\/(?:admin|recordings|practice\/[\w-]+)?$/.test(value) ? value : '/'
+  return value && /^\/(?:admin|password|recordings|practice\/[\w-]+)?$/.test(value) ? value : '/'
 }
 
 export function loginError(code?: string) {

@@ -1,3 +1,4 @@
+import { authMessage } from '@/auth/password'
 import { destination, destinationKey } from '@/auth/callback'
 import { usePiecesStore } from '@/store/piecesStore'
 import { useRecordingsStore } from '@/store/recordingsStore'
@@ -133,6 +134,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userEmail: normalizeEmail(session?.user?.email),
       isAuthorized: !!permission,
       isAdmin: permission?.role === 'admin',
+      signInWithPassword: async (email, password) => {
+        if (!supabase) throw new Error('当前环境未配置登录服务。')
+        const { error } = await supabase.auth.signInWithPassword({
+          email: normalizeEmail(email),
+          password,
+        })
+        if (error) throw new Error(authMessage(error, 'login'))
+        localStorage.removeItem(destinationKey)
+      },
+      updatePassword: async (password) => {
+        if (!supabase || !session || !permission) throw new Error('请重新登录后再设置密码。')
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw new Error(authMessage(error, 'update'))
+      },
       signInWithMagicLink: async (email, nextPath = '/') => {
         if (!supabase) throw new Error('Supabase auth is not configured')
 
@@ -147,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
 
         if (error) {
-          throw new Error(error.message)
+          throw new Error(authMessage(error, 'link'))
         }
         localStorage.setItem(destinationKey, destination(nextPath))
       },

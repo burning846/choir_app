@@ -85,7 +85,7 @@ src/
 - `member`: 可浏览曲目、练习、录音，并查看/删除自己的录音
 - `admin`: 继承 `member` 能力，并可进入 `/admin` 管理曲目资源
 
-当前授权依赖 Supabase 中的 `public.user_permissions` 表。登录方式使用邮件 magic link，且默认只允许已存在的 Auth 用户登录。
+当前授权依赖 Supabase 中的 `public.user_permissions` 表。已有 Auth 用户可以使用邮箱密码或一次性邮件链接登录。首次设置或忘记密码时，选择「还没有密码或忘记密码？」并在发起请求的浏览器中打开最新邮件，验证后进入 /password。已登录用户可从顶部「密码」直接修改。两种方式共用相同的角色校验，应用不提供自助注册。
 
 ## 交付定位
 
