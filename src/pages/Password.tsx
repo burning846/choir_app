@@ -86,9 +86,9 @@ export default function Password() {
           </label>
           {error && <p role="alert" className="text-red-700">{error}</p>}
           <button disabled={busy} className="w-full rounded-lg bg-blue-600 p-3 font-medium text-white disabled:opacity-50">
-            {busy ? '正在保存…' : '保存密码'}
+            {busy ? '正在检查并保存…' : '保存密码'}
           </button>
-          <p className="text-xs text-zinc-500">建议使用密码管理器生成独立密码，避免与其他网站共用。</p>
+          <p className="text-xs text-zinc-500">保存前会查询已泄露密码库。检查服务仅收到密码哈希的前 5 位。</p>
         </form>}
       </section>
     </main>

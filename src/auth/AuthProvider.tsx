@@ -1,3 +1,4 @@
+import { checkNewPassword } from '@/auth/breach'
 import { authMessage, recentLogin } from '@/auth/password'
 import { destination, destinationKey } from '@/auth/callback'
 import { usePiecesStore } from '@/store/piecesStore'
@@ -153,6 +154,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updatePassword: async (password) => {
         if (!supabase || !session || !permission) throw new Error('请重新登录后再设置密码。')
         if (!await hasRecentLogin()) throw new Error('登录验证已过期，请刷新本页并重新验证。')
+        await checkNewPassword(password, async prefix => {
+          const { data, error } = await supabase.functions.invoke('password-range', {
+            body: { prefix }, timeout: 15000,
+          })
+          if (error) throw error
+          return data
+        })
+        const current = await supabase.auth.getSession()
+        if (current.data.session?.user.id !== session.user.id) throw new Error('账号已切换，请重新登录。')
         const { error } = await supabase.auth.updateUser({ password })
         if (error) throw new Error(authMessage(error, 'update'))
       },

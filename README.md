@@ -155,3 +155,9 @@ src/
 新密码在页面中按 Unicode 码点检查至少 15 个字符，最多 72 个 UTF-8 字节。打开和提交改密表单时检查当前会话最近 10 分钟的登录记录。已有密码仍可登录。应用不会把明文密码保存到浏览器存储或业务表。
 
 这些页面检查不能替代服务端策略。请在 Supabase Auth 的 Email 设置中配置密码最小长度和改密重新认证，在套餐支持时启用已泄露密码检查。不要将密钥或密码写入日志。切换 Supabase 项目时同步更新 vercel.json 的内容安全策略及预构建发布配置。
+
+### 免费套餐的泄露检查
+
+部署 supabase/functions/password-range 并保留 JWT 校验，再发布前端。部署到其他域名时更新函数的 Access-Control-Allow-Origin。改密前浏览器只向函数提交 SHA-1 索引前 5 位，函数验证用户后用固定的 HTTPS 地址查询 [Pwned Passwords](https://haveibeenpwned.com/API/v3#PwnedPasswords)，不转发用户身份。浏览器忽略计数为零的填充项。查询失败、格式异常或命中时均停止保存。
+
+密码仅通过 HTTPS 交给 Supabase Auth，禁止认证请求跟随重定向。TLS 终止后认证服务可以读取密码。此检查仅覆盖本应用设置或修改密码的入口，不覆盖绕开应用直接调用 Auth API 的请求，也不对已有密码进行批量检查。若升级至 Pro，应开启 [Supabase 原生泄露保护](https://supabase.com/docs/guides/auth/password-security)。
