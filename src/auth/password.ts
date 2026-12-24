@@ -1,5 +1,17 @@
+export const minPasswordLength = 15
+
+export function recentLogin(methods: (string | {method: string; timestamp: number})[] | undefined, now = Date.now()) {
+  return methods?.some(entry => {
+    if (typeof entry === 'string' || !['password', 'otp', 'magiclink', 'recovery'].includes(entry.method)) return false
+    const age = now - entry.timestamp * 1000
+    return age >= -30000 && age < 10 * 60 * 1000
+  }) ?? false
+}
+
 export function passwordProblem(password: string, confirmation: string) {
-  if (password.trim().length < 8) return '新密码至少需要 8 个字符，首尾空格不计入长度。'
+  if (Array.from(password.trim()).length < minPasswordLength) return '新密码至少需要 15 个字符，首尾空格不计入长度。'
+  if (new TextEncoder().encode(password).length > 72) return '新密码超出 72 字节，请缩短后重试。'
+  if (/^(.)\1+$/u.test(password.trim())) return '请勿只重复使用同一个字符。'
   if (password !== confirmation) return '两次输入的密码不一致。'
   return ''
 }

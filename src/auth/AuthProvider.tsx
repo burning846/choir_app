@@ -1,4 +1,4 @@
-import { authMessage } from '@/auth/password'
+import { authMessage, recentLogin } from '@/auth/password'
 import { destination, destinationKey } from '@/auth/callback'
 import { usePiecesStore } from '@/store/piecesStore'
 import { useRecordingsStore } from '@/store/recordingsStore'
@@ -123,6 +123,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [supabase, apply])
 
+  const hasRecentLogin = useCallback(async () => {
+    if (!supabase || !session || !permission) return false
+    const { data, error } = await supabase.auth.getClaims()
+    return !error && data?.claims.sub === session.user.id && recentLogin(data.claims.amr)
+  }, [supabase, session, permission])
+
   const value = useMemo<AuthContextValue>(
     () => ({
       refreshPermission,
@@ -143,8 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw new Error(authMessage(error, 'login'))
         localStorage.removeItem(destinationKey)
       },
+      hasRecentLogin,
       updatePassword: async (password) => {
         if (!supabase || !session || !permission) throw new Error('请重新登录后再设置密码。')
+        if (!await hasRecentLogin()) throw new Error('登录验证已过期，请刷新本页并重新验证。')
         const { error } = await supabase.auth.updateUser({ password })
         if (error) throw new Error(authMessage(error, 'update'))
       },
@@ -173,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       hasRole: (role) => hasRequiredRole(permission?.role ?? null, role),
     }),
-    [initialized, permission, session, supabase, refreshPermission],
+    [initialized, permission, session, supabase, refreshPermission, hasRecentLogin],
   )
 
   if (failed) return <div className="p-6 text-center">权限加载失败。

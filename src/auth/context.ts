@@ -18,6 +18,7 @@ export type AuthContextValue = {
   isAuthorized: boolean
   isAdmin: boolean
   signInWithPassword: (email: string, password: string) => Promise<void>
+  hasRecentLogin: () => Promise<boolean>
   updatePassword: (password: string) => Promise<void>
   signInWithMagicLink: (email: string, nextPath?: string) => Promise<void>
   signOut: () => Promise<void>

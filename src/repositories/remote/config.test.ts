@@ -41,3 +41,9 @@ describe('remote config', () => {
     expect(() => requireRemoteConfig({})).toThrow(RemoteConfigurationError)
   })
 })
+
+it('requires HTTPS outside local development', () => {
+  const config = (url: string) => resolveRemoteConfig({VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: 'public'})
+  expect(() => config('http://example.com')).toThrow(RemoteConfigurationError)
+  expect(config('http://127.0.0.1:54321')).toBeTruthy()
+})

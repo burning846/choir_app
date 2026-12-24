@@ -45,7 +45,7 @@ export default function Login() {
             </button>
           })}
         </div>
-        <form className="space-y-4" onSubmit={async event => {
+        <form method="post" className="space-y-4" onSubmit={async event => {
           event.preventDefault()
           if (busy) return
           setBusy(true)

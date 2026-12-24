@@ -23,6 +23,11 @@ export function resolveRemoteConfig(env: RemoteBackendEnv): RemoteBackendConfig 
     )
   }
 
+  const url = new URL(supabaseUrl)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+    throw new RemoteConfigurationError('Remote authentication requires HTTPS')
+  }
+
   return {
     supabaseUrl,
     supabaseKey,
