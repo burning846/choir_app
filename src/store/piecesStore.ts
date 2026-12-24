@@ -1,3 +1,5 @@
+import { mediaCache, createRevision } from './sync'
+import { dataBackend } from '@/repositories'
 import { create } from 'zustand'
 import type { PieceMedia } from '@/repositories/types'
 import type { Piece, VoicePart, Difficulty, FileSource } from '@/types'
@@ -8,6 +10,7 @@ import { useRecordingsStore } from '@/store/recordingsStore'
 type PiecesState = {
   pieces: Piece[]
   mediaByPieceId: Record<string, PieceMedia>
+  reset: () => void
   initialized: boolean
   init: () => Promise<void>
   seedIfEmpty: () => Promise<void>
@@ -38,18 +41,45 @@ type PiecesState = {
 
 const pieceRepository = getPieceRepository()
 
+const revision = createRevision()
+const cache = mediaCache(pieceRepository.resolveMedia)
+
 export const usePiecesStore = create<PiecesState>()((set, get) => ({
   pieces: [],
   mediaByPieceId: {},
   initialized: false,
+  reset: () => {
+    revision.reset()
+    cache.clear()
+    for (const media of Object.values(get().mediaByPieceId)) {
+      for (const url of Object.values(media)) safeRevokeObjectUrl(url)
+    }
+    set({ initialized: false, pieces: [], mediaByPieceId: {} })
+  },
   init: async () => {
-    const pieces = await pieceRepository.list()
+    const current = revision.read()
+    const rows = await pieceRepository.list()
+    const previous = new Map(get().pieces.map(piece => [piece.id, piece]))
+    // Keep editor drafts intact when polling returns unchanged rows.
+    const pieces = rows.map(row => {
+      const existing = previous.get(row.id)
+      return existing && JSON.stringify(existing) === JSON.stringify(row) ? existing : row
+    })
+    if (!current()) return
+    let missing = false
     const nextMedia: Record<string, PieceMedia> = {}
     for (const piece of pieces) {
-      const media = await pieceRepository.resolveMedia(piece)
-      nextMedia[piece.id] = media
+      if (!current()) return
+      try {
+        nextMedia[piece.id] = await (dataBackend === 'remote' ? cache.read : pieceRepository.resolveMedia)(piece)
+      } catch (error) {
+        if (dataBackend !== 'remote') throw error
+        missing = true
+      }
     }
 
+    if (!current()) return
+    cache.prune(pieces)
     const prev = get().mediaByPieceId
     for (const [id, media] of Object.entries(prev)) {
       const next = nextMedia[id]
@@ -58,15 +88,18 @@ export const usePiecesStore = create<PiecesState>()((set, get) => ({
     }
 
     set({ pieces, mediaByPieceId: nextMedia, initialized: true })
+    if (missing) throw new Error("Some media could not be loaded")
   },
   seedIfEmpty: async () => {
     await get().init()
   },
   addPiece: async (input) => {
+    const commit = revision.write()
     const piece = await pieceRepository.create(input)
-    const nextPieces = [piece, ...get().pieces]
-
-    const media = await pieceRepository.resolveMedia(piece)
+    commit()
+    const media = await (dataBackend === 'remote' ? cache.read : pieceRepository.resolveMedia)(piece)
+    commit()
+    const nextPieces = [piece, ...get().pieces.filter(p => p.id !== piece.id)]
     set({
       pieces: nextPieces,
       mediaByPieceId: { ...get().mediaByPieceId, [piece.id]: media },
@@ -74,10 +107,12 @@ export const usePiecesStore = create<PiecesState>()((set, get) => ({
     return piece.id
   },
   addPieceFromFiles: async (input) => {
+    const commit = revision.write()
     const piece = await pieceRepository.createFromFiles(input)
-    const nextPieces = [piece, ...get().pieces]
-
-    const media = await pieceRepository.resolveMedia(piece)
+    commit()
+    const media = await (dataBackend === 'remote' ? cache.read : pieceRepository.resolveMedia)(piece)
+    commit()
+    const nextPieces = [piece, ...get().pieces.filter(p => p.id !== piece.id)]
     set({
       pieces: nextPieces,
       mediaByPieceId: { ...get().mediaByPieceId, [piece.id]: media },
@@ -85,11 +120,14 @@ export const usePiecesStore = create<PiecesState>()((set, get) => ({
     return piece.id
   },
   updatePiece: async (pieceId, patch) => {
+    const commit = revision.write()
     const nextPiece = await pieceRepository.update(pieceId, patch)
     if (!nextPiece) return
 
+    commit()
+    const media = await (dataBackend === 'remote' ? cache.read : pieceRepository.resolveMedia)(nextPiece)
+    commit()
     const nextPieces = get().pieces.map((piece) => (piece.id === pieceId ? nextPiece : piece))
-    const media = await pieceRepository.resolveMedia(nextPiece)
     const prevMedia = get().mediaByPieceId[pieceId]
     safeRevokeObjectUrl(prevMedia?.pdfUrl)
     safeRevokeObjectUrl(prevMedia?.demoUrl)
@@ -100,11 +138,14 @@ export const usePiecesStore = create<PiecesState>()((set, get) => ({
     })
   },
   replacePieceFiles: async ({ pieceId, pdfFile, demoFile }) => {
+    const commit = revision.write()
     const nextPiece = await pieceRepository.replaceFiles({ pieceId, pdfFile, demoFile })
     if (!nextPiece) return
 
+    commit()
+    const media = await (dataBackend === 'remote' ? cache.read : pieceRepository.resolveMedia)(nextPiece)
+    commit()
     const nextPieces = get().pieces.map((piece) => (piece.id === pieceId ? nextPiece : piece))
-    const media = await pieceRepository.resolveMedia(nextPiece)
     const prevMedia = get().mediaByPieceId[pieceId]
     safeRevokeObjectUrl(prevMedia?.pdfUrl)
     safeRevokeObjectUrl(prevMedia?.demoUrl)
@@ -115,9 +156,17 @@ export const usePiecesStore = create<PiecesState>()((set, get) => ({
     })
   },
   removePiece: async (pieceId) => {
+    const commit = revision.write()
     await pieceRepository.remove(pieceId)
-    await useRecordingsStore.getState().init()
-    await useRecordingsStore.getState().removeRecordingsByPieceId(pieceId)
+    commit()
+    if (dataBackend === 'local') {
+      await useRecordingsStore.getState().init()
+      commit()
+      await useRecordingsStore.getState().removeRecordingsByPieceId(pieceId)
+    } else {
+      await useRecordingsStore.getState().init()
+    }
+    commit()
 
     const prevMedia = get().mediaByPieceId[pieceId]
     safeRevokeObjectUrl(prevMedia?.pdfUrl)

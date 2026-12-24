@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { getVersion } from '@/repositories/remote/stems'
+import StemPublisher from '@/components/admin/StemPublisher'
+import { dataBackend } from '@/repositories'
+import MemberPanel from '@/components/MemberPanel'
+import { useState } from 'react'
 import AddPieceForm from '@/components/admin/AddPieceForm'
 import EditPieceForm from '@/components/admin/EditPieceForm'
 import { usePiecesStore } from '@/store/piecesStore'
@@ -13,10 +17,6 @@ export default function Admin() {
   const removePiece = usePiecesStore((s) => s.removePiece)
   const [selectedId, setSelectedId] = useState('')
 
-  useEffect(() => {
-    void usePiecesStore.getState().init()
-  }, [])
-
   if (!initialized) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-6">
@@ -27,6 +27,7 @@ export default function Admin() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
+      <MemberPanel />
       <div className="mb-4">
         <div className="text-sm font-semibold text-zinc-900">管理员上传</div>
         <div className="mt-1 text-[11px] text-zinc-500">仅管理员可操作：上传或替换 Supabase 中的 PDF 与范唱音频</div>
@@ -36,7 +37,6 @@ export default function Admin() {
         <AddPieceForm
           onCreate={async (input) => {
             await addPieceFromFiles(input)
-            await usePiecesStore.getState().init()
           }}
         />
         <EditPieceForm
@@ -49,14 +49,19 @@ export default function Admin() {
             if (replacePdf || replaceDemo) {
               await replacePieceFiles({ pieceId, pdfFile: replacePdf, demoFile: replaceDemo })
             }
-            await usePiecesStore.getState().init()
           }}
           onDelete={async (pieceId) => {
+            if (dataBackend === 'remote') {
+              const current = await getVersion(pieceId)
+              if (current && Object.keys(current.tracks).length) {
+                throw new Error('请先在分声部管理中下架该曲目的全部共享音轨，再删除曲目。')
+              }
+            }
             await removePiece(pieceId)
-            await usePiecesStore.getState().init()
           }}
         />
       </div>
+      {dataBackend === 'remote' && <StemPublisher pieces={pieces}/>}
     </div>
   )
 }

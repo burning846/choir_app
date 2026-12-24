@@ -108,6 +108,8 @@ export default function RecorderPanel({
     try {
       await onSave({ blob: previewBlob, mimeType: previewBlob.type || 'audio/webm', durationSec: durationSec || elapsedSec })
       reset()
+    } catch {
+      setError("保存结果未确认，录音仍在本页。请先同步核对，再决定是否重试。")
     } finally {
       setSaving(false)
     }

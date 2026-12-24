@@ -1,7 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useAuth } from '@/auth/useAuth'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, FileAudio, FileText } from 'lucide-react'
 import PdfFrame from '@/components/pdf/PdfFrame'
+import SharedParts from '@/components/audio/SharedParts'
 import DemoPlayer from '@/components/audio/DemoPlayer'
 import RecorderPanel from '@/components/audio/RecorderPanel'
 import MixPanel from '@/components/audio/MixPanel'
@@ -10,6 +12,8 @@ import { useRecordingsStore } from '@/store/recordingsStore'
 import { formatDateTime, formatDuration } from '@/utils/format'
 
 export default function Practice() {
+  const [partsMode, setPartsMode] = useState(false)
+  const { user } = useAuth()
   const { pieceId } = useParams()
   const pieces = usePiecesStore((s) => s.pieces)
   const mediaByPieceId = usePiecesStore((s) => s.mediaByPieceId)
@@ -21,6 +25,11 @@ export default function Practice() {
 
   const piece = useMemo(() => pieces.find((p) => p.id === pieceId), [pieceId, pieces])
   const pieceMedia = piece ? mediaByPieceId[piece.id] : undefined
+
+  const partsKey = JSON.stringify(['choir:satb:v1', user?.id, pieceId])
+  const file = piece?.pdf
+  const source = file?.kind === 'storage' ? file.path : file?.kind === 'blob' ? file.key : 'external'
+  const memoryKey = JSON.stringify(['choir:score:v1', user?.id, pieceId, source])
 
   const pieceRecordings = useMemo(() => {
     if (!piece) return []
@@ -36,11 +45,6 @@ export default function Practice() {
       })
       .filter((x) => !!x.audioUrl)
   }, [mediaByRecordingId, piece, recordings])
-
-  useEffect(() => {
-    void usePiecesStore.getState().init()
-    void useRecordingsStore.getState().init()
-  }, [])
 
   if (!piecesInitialized || !recordingsInitialized) {
     return (
@@ -90,13 +94,24 @@ export default function Practice() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <div className="h-[70vh]">
-            <PdfFrame url={pieceMedia?.pdfUrl || ''} title={piece.title} />
+            <PdfFrame key={memoryKey} memoryKey={memoryKey} url={pieceMedia?.pdfUrl || ''} title={piece.title} />
           </div>
         </div>
         <div className="flex flex-col gap-4">
-          <DemoPlayer url={pieceMedia?.demoUrl || ''} />
+          <div className="space-y-2">
+            <div role="group" aria-label="范唱模式" className="flex gap-1 rounded-xl bg-zinc-200/70 p-1">
+              {['整曲范唱', '分声部 SATB'].map((label, index) => (
+                <button key={label} aria-pressed={partsMode === Boolean(index)}
+                  className={'min-h-10 flex-1 rounded-lg text-sm font-medium ' +
+                    (partsMode === Boolean(index) ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-600')}
+                  onClick={() => setPartsMode(Boolean(index))}>{label}</button>
+              ))}
+            </div>
+            {partsMode ? <SharedParts pieceId={piece.id} key={partsKey} storageKey={partsKey} /> :
+              <DemoPlayer key={JSON.stringify([pieceId, piece.demo])} url={pieceMedia?.demoUrl || ''} />}
+          </div>
           <RecorderPanel
             onSave={async ({ blob, mimeType, durationSec }) => {
               await addRecordingFromBlob({
@@ -106,7 +121,6 @@ export default function Practice() {
                 mimeType,
                 durationSec,
               })
-              await useRecordingsStore.getState().init()
             }}
           />
           <MixPanel demoUrl={pieceMedia?.demoUrl || ''} recordings={pieceRecordings} />

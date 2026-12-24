@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { getSupabaseClient } from '@/repositories/remote/client'
 import { resolveRemoteConfig } from '@/repositories/remote/config'
@@ -8,7 +8,8 @@ export default function AuthCallback() {
   const [searchParams] = useSearchParams()
   const [message, setMessage] = useState('正在完成登录...')
 
-  const config = resolveRemoteConfig(import.meta.env)
+  const [config] = useState(() => resolveRemoteConfig(import.meta.env))
+  const started = useRef(false)
 
   useEffect(() => {
     if (!config) {
@@ -30,6 +31,8 @@ export default function AuthCallback() {
       return
     }
 
+    if (started.current) return
+    started.current = true
     const supabase = getSupabaseClient(config)
 
     void supabase.auth.exchangeCodeForSession(code).then(({ error }) => {

@@ -117,33 +117,30 @@ export const remotePieceRepository: PieceRepository = {
       throw error
     }
 
-    try {
-      const rows = requireRemoteData(
-        await supabase
-          .from('pieces')
-          .insert(
-            toPieceInsertRow({
-              pieceId,
-              title: input.title,
-              composer: input.composer,
-              difficulty: input.difficulty,
-              voiceParts: input.voiceParts,
-              pdfPath,
-              demoPath,
-            }),
-          )
-          .select(pieceRowSelect),
-        'Failed to create piece row',
-      ) as PieceRow[]
-
-      return mapPieceRow(requireSingleRow(rows, 'Failed to create piece row'))
-    } catch (error) {
+    // Owner policies look up the committed row by ID. Avoid INSERT ... RETURNING.
+    const payload = toPieceInsertRow({
+      pieceId,
+      title: input.title,
+      composer: input.composer,
+      difficulty: input.difficulty,
+      voiceParts: input.voiceParts,
+      pdfPath,
+      demoPath,
+    })
+    const result = await supabase.from('pieces').insert(payload)
+    // Transport failures may hide a successful commit. Only clean up a rejected insert.
+    if (result.error && result.status >= 400 && result.status < 500) {
       await Promise.all([
         removeFiles(PIECE_PDFS_BUCKET, [pdfPath]),
         removeFiles(PIECE_DEMOS_BUCKET, [demoPath]),
       ])
-      throw error
     }
+    requireRemoteData(result, 'Failed to create piece row')
+    const rows = requireRemoteData(
+      await supabase.from('pieces').select(pieceRowSelect).eq('id', pieceId),
+      'Failed to read new piece',
+    ) as PieceRow[]
+    return mapPieceRow(requireSingleRow(rows, 'Failed to read new piece'))
   },
   update: async (pieceId, patch) => {
     const { supabase } = getRemoteContext()

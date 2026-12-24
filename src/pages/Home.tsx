@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import PieceCard from '@/components/pieces/PieceCard'
 import PieceFilters from '@/components/pieces/PieceFilters'
@@ -10,10 +10,6 @@ export default function Home() {
   const [voice, setVoice] = useState<VoicePart | 'all'>('all')
   const pieces = usePiecesStore((s) => s.pieces)
   const initialized = usePiecesStore((s) => s.initialized)
-
-  useEffect(() => {
-    void usePiecesStore.getState().init()
-  }, [])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

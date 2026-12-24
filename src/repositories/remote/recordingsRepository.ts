@@ -64,8 +64,9 @@ async function createSignedUrl(path: string) {
 export const remoteRecordingRepository: RecordingRepository = {
   list: async () => {
     const { supabase } = getRemoteContext()
+    const userId = await getRequiredUserId()
     const rows = requireRemoteData(
-      await supabase.from('recordings').select(recordingRowSelect).order('created_at', { ascending: false }),
+      await supabase.from('recordings').select(recordingRowSelect).eq('owner_user_id', userId).order('created_at', { ascending: false }),
       'Failed to list recordings',
     ) as RecordingRow[]
 
@@ -89,55 +90,52 @@ export const remoteRecordingRepository: RecordingRepository = {
       'Failed to upload recording audio',
     )
 
-    try {
-      const rows = requireRemoteData(
-        await supabase
-          .from('recordings')
-          .insert(
-            toRecordingInsertRow({
-              recordingId,
-              pieceId: input.pieceId,
-              pieceTitleSnapshot: input.pieceTitleSnapshot,
-              durationSec: input.durationSec,
-              mimeType: input.mimeType,
-              audioPath,
-            }),
-          )
-          .select(recordingRowSelect),
-        'Failed to create recording row',
-      ) as RecordingRow[]
-
-      return mapRecordingRow(requireSingleRow(rows, 'Failed to create recording row'))
-    } catch (error) {
+    // Owner policies look up the committed row by ID. Avoid INSERT ... RETURNING.
+    const payload = toRecordingInsertRow({
+      recordingId,
+      pieceId: input.pieceId,
+      pieceTitleSnapshot: input.pieceTitleSnapshot,
+      durationSec: input.durationSec,
+      mimeType: input.mimeType,
+      audioPath,
+    })
+    const result = await supabase.from('recordings').insert(payload)
+    // Transport failures may hide a successful commit. Only clean up a rejected insert.
+    if (result.error && result.status >= 400 && result.status < 500) {
       await removeFiles([audioPath])
-      throw error
     }
+    requireRemoteData(result, 'Failed to create recording row')
+    const rows = requireRemoteData(
+      await supabase.from('recordings').select(recordingRowSelect).eq('id', recordingId),
+      'Failed to read new recording',
+    ) as RecordingRow[]
+    return mapRecordingRow(requireSingleRow(rows, 'Failed to read new recording'))
   },
   remove: async (recordingId) => {
     const { supabase } = getRemoteContext()
-    const rows = requireRemoteData(
-      await supabase.from('recordings').delete().eq('id', recordingId).select(recordingRowSelect),
+    const owner = await getRequiredUserId()
+    const row = requireRemoteData(
+      await supabase.from('recordings').select('audio_path').eq('id', recordingId)
+        .eq('owner_user_id', owner).maybeSingle(),
+      'Failed to load recording before removal',
+    )
+    if (!row) return
+    // Storage DELETE checks ownership through the still-existing recording row.
+    await removeFiles([row.audio_path])
+    requireRemoteData(
+      await supabase.from('recordings').delete().eq('id', recordingId)
+        .eq('owner_user_id', owner).eq('audio_path', row.audio_path),
       'Failed to delete recording',
-    ) as RecordingRow[]
-
-    const deleted = rows[0]
-    if (!deleted) return
-    await removeFiles([deleted.audio_path])
+    )
   },
   removeByPieceId: async (pieceId) => {
     const { supabase } = getRemoteContext()
     const rows = requireRemoteData(
-      await supabase.from('recordings').select(recordingRowSelect).eq('piece_id', pieceId),
-      'Failed to load recordings before deletion',
-    ) as RecordingRow[]
-
-    if (rows.length === 0) return
-
-    requireRemoteData(
-      await supabase.from('recordings').delete().eq('piece_id', pieceId),
-      'Failed to delete recordings by piece',
+      await supabase.from('recordings').select('id').eq('piece_id', pieceId)
+        .eq('owner_user_id', await getRequiredUserId()),
+      'Failed to list recordings for removal',
     )
-    await removeFiles(rows.map((row) => row.audio_path))
+    for (const row of rows) await remoteRecordingRepository.remove(row.id)
   },
   resolveMedia: async (recording) => {
     if (recording.audio.kind !== 'storage') {

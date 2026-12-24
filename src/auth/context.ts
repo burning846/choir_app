@@ -8,6 +8,7 @@ export type UserPermission = {
 }
 
 export type AuthContextValue = {
+  refreshPermission: () => Promise<boolean>
   initialized: boolean
   authAvailable: boolean
   session: Session | null

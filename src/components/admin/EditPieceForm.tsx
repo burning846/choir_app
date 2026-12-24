@@ -197,6 +197,8 @@ export default function EditPieceForm({
                   await onDelete(selected.id)
                   onSelect('')
                   setMessage('已删除')
+                } catch (error) {
+                  setMessage(error instanceof Error ? error.message : '删除失败，请刷新后重试。')
                 } finally {
                   setBusy(false)
                 }

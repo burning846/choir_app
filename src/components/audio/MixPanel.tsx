@@ -152,8 +152,8 @@ export default function MixPanel({
         </div>
       </div>
 
-      <audio ref={demoRef} src={demoUrl} preload="metadata" />
-      <audio ref={recRef} src={selected?.audioUrl || ''} preload="metadata" />
+      <audio ref={demoRef} src={demoUrl || undefined} preload="metadata" />
+      <audio ref={recRef} src={selected?.audioUrl || undefined} preload="metadata" />
     </div>
   )
 }

@@ -1,5 +1,8 @@
+import { usePiecesStore } from '@/store/piecesStore'
+import { useRecordingsStore } from '@/store/recordingsStore'
 import type { Session, User } from '@supabase/supabase-js'
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -61,45 +64,66 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [permission, setPermission] = useState<UserPermission | null>(null)
   const requestRef = useRef(0)
 
+
+  const identity = useRef('')
+  const [failed, setFailed] = useState(false)
+  const apply = useCallback(async (next: Session | null, initial: boolean) => {
+    const ticket = ++requestRef.current
+    const key = next ? next.user.id + ':' + next.user.email : ''
+    const changed = key !== identity.current
+    function clear() {
+      usePiecesStore.getState().reset()
+      useRecordingsStore.getState().reset()
+      setPermission(null)
+    }
+    if (changed) {
+      identity.current = key
+      clear()
+      setSession(null)
+      setInitialized(false)
+    }
+    try {
+      const role = await loadPermission(next?.user ?? null)
+      if (ticket !== requestRef.current) return false
+      if (!role) clear()
+      setPermission(role)
+      setSession(next)
+      setFailed(false)
+      setInitialized(true)
+      return !!role
+    } catch (error) {
+      if (ticket !== requestRef.current) return false
+      if (!initial && !changed) throw error
+      setFailed(true)
+      return false
+    }
+  }, [])
+  const refreshPermission = useCallback(() => apply(session, false), [session, apply])
+
   useEffect(() => {
     if (!supabase) {
       setInitialized(true)
       return
     }
 
-    let cancelled = false
-
-    async function syncSession(nextSession: Session | null) {
-      const nextRequest = requestRef.current + 1
-      requestRef.current = nextRequest
-
-      const nextPermission = await loadPermission(nextSession?.user ?? null)
-      if (cancelled || requestRef.current !== nextRequest) return
-
-      setSession(nextSession)
-      setPermission(nextPermission)
-      setInitialized(true)
-    }
-
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) throw error
-      return syncSession(data.session)
+    // Supabase emits INITIAL_SESSION. Leave the auth lock before reading PostgREST.
+    const invalidate = () => { requestRef.current++ }
+    let timer: number | undefined
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, next) => {
+      window.clearTimeout(timer)
+      invalidate()
+      timer = window.setTimeout(() => { void apply(next, true) }, 0)
     })
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      void syncSession(nextSession)
-    })
-
     return () => {
-      cancelled = true
+      window.clearTimeout(timer)
+      invalidate()
       subscription.unsubscribe()
     }
-  }, [supabase])
+  }, [supabase, apply])
 
   const value = useMemo<AuthContextValue>(
     () => ({
+      refreshPermission,
       initialized,
       authAvailable: !!supabase,
       session,
@@ -135,8 +159,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       hasRole: (role) => hasRequiredRole(permission?.role ?? null, role),
     }),
-    [initialized, permission, session, supabase],
+    [initialized, permission, session, supabase, refreshPermission],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  if (failed) return <div className="p-6 text-center">权限加载失败。
+    <button onClick={() => window.location.reload()}>重新加载</button>
+  </div>
+  return <AuthContext.Provider value={value} key={session?.user.id}>{children}</AuthContext.Provider>
 }

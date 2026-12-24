@@ -10,7 +10,7 @@ export function resolveDataBackend(raw?: string): DataBackend {
   return raw === 'remote' ? 'remote' : 'local'
 }
 
-const dataBackend = resolveDataBackend(import.meta.env.VITE_DATA_BACKEND)
+export const dataBackend = resolveDataBackend(import.meta.env.VITE_DATA_BACKEND)
 
 export function getPieceRepository(): PieceRepository {
   return dataBackend === 'remote' ? remotePieceRepository : localPieceRepository

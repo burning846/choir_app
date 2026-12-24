@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash2, Music2 } from 'lucide-react'
 import { useRecordingsStore } from '@/store/recordingsStore'
@@ -13,11 +13,6 @@ export default function Recordings() {
   const removeRecording = useRecordingsStore((s) => s.removeRecording)
   const pieces = usePiecesStore((s) => s.pieces)
   const piecesInitialized = usePiecesStore((s) => s.initialized)
-
-  useEffect(() => {
-    void usePiecesStore.getState().init()
-    void useRecordingsStore.getState().init()
-  }, [])
 
   const filtered = useMemo(() => {
     if (pieceFilter === 'all') return recordings
@@ -92,7 +87,7 @@ export default function Recordings() {
                     </button>
                   </div>
                 </div>
-                {audioUrl ? <audio className="mt-3 w-full" controls src={audioUrl} /> : null}
+                {audioUrl ? <audio className="mt-3 w-full" controls src={audioUrl} /> : <p className="mt-2 text-xs text-amber-700">音频暂不可用，请重新同步</p>}
               </div>
             )
           })}
